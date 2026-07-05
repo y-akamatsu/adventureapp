@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Baby Walk - ちいさな冒険</title>
+    <style>
+        :root {
+            --bg-color: #f7f5f0;
+            --primary-color: #6e8e75; /* 安心感のあるグリーン */
+            --accent-color: #e6a15c;
+            --text-color: #4a4a4a;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            overflow: hidden;
+        }
+        header {
+            text-align: center;
+            padding: 20px;
+            font-weight: bold;
+            font-size: 1.2rem;
+            color: var(--primary-color);
+        }
+        #compass-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-grow: 1;
+        }
+        #arrow {
+            font-size: 80px;
+            transition: transform 0.2s ease-out;
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+        #distance {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+        #status-message {
+            font-size: 0.9rem;
+            color: #888;
+            margin-top: 10px;
+            text-align: center;
+            padding: 0 20px;
+        }
+        footer {
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+        }
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 30px;
+            font-size: 1rem;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            cursor: pointer;
+        }
+        /* 到着ポップアップ */
+        #arrival-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            width: 80%;
+            max-width: 400px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>👶 ちいさな足跡をたどる冒険</header>
+
+    <div id="compass-container">
+        <div id="arrow">↑</div>
+        <div id="distance">計算中...</div>
+        <div id="status-message">周りの安全（車や段差）に気をつけて歩こうね</div>
+    </div>
+
+    <footer>
+        <button id="start-btn" onclick="startAdventure()">冒険をはじめる</button>
+    </footer>
+
+    <div id="arrival-modal">
+        <div class="modal-content">
+            <h2>🎉 目的地に到着！</h2>
+            <p id="destination-info">先輩ママがみつけた「木陰のきもちいいベンチ」だよ</p>
+            <p>ここで子供と一緒に記念撮影をしよう！</p>
+            <input type="file" accept="image/*" capture="environment" id="camera-input" style="display:none;" onchange="imageCaptured()">
+            <button onclick="document.getElementById('camera-input').click()">📸 写真をとって足跡を残す</button>
+        </div>
+    </div>
+
+    <script>
+        let targetLocation = null;
+        let watchId = null;
+
+        // サンプルデータ：安全性が確認されている周辺の「ママの足跡スポット」
+        // ※実際はここが現在地から数百メートルの安全な場所（公園等）に自動設定されます
+        const sampleSpots = [
+            { name: "サクラが見える小さなポケットパーク", lat: 0.002, lng: 0.002 }, // 現在地からの相対値シミュレーション用
+            { name: "車が通らない緑道のベンチ", lat: -0.001, lng: 0.002 }
+        ];
+
+        function startAdventure() {
+            if (!navigator.geolocation) {
+                alert("お使いのブラウザは位置情報に対応していません。");
+                return;
+            }
+            
+            document.getElementById('start-btn').innerText = "新しい目的地を探す";
+            
+            // 現在地を取得し、そこから200m〜300mほど離れた安全な模擬目的地を設定
+            navigator.geolocation.getCurrentPosition((position) => {
+                const currentLat = position.coords.latitude;
+                const currentLng = position.coords.longitude;
+                
+                // デモ用に、現在地から少し離れた場所に目的地を設定（約150m北東）
+                targetLocation = {
+                    name: "木陰が気持ちいい、ちいさな公園",
+                    lat: currentLat + 0.0015,
+                    lng: currentLng + 0.0015
+                };
+
+                // 位置情報のリアルタイム監視を開始
+                if (watchId) navigator.geolocation.clearWatch(watchId);
+                watchId = navigator.geolocation.watchPosition(updateNavigation, handleError, {
+                    enableHighAccuracy: true
+                });
+            }, handleError);
+        }
+
+        function updateNavigation(position) {
+            if (!targetLocation) return;
+
+            const currentLat = position.coords.latitude;
+            const currentLng = position.coords.longitude;
+
+            // 1. 距離の計算（ヒュベニの公式の簡易版）
+            const distance = calculateDistance(currentLat, currentLng, targetLocation.lat, targetLocation.lng);
+            document.getElementById('distance').innerText = `${Math.round(distance)} m`;
+
+            // 2. 方位（矢印の向き）の計算
+            const bearing = calculateBearing(currentLat, currentLng, targetLocation.lat, targetLocation.lng);
+            
+            // 本来はスマホのコンパス（向き）と連動させますが、簡易的に北を上として端末の進行方向に応じて回転
+            // ※端末の向き（DeviceOrientation）を取るとより正確になります
+            document.getElementById('arrow').style.transform = `rotate(${bearing}deg)`;
+
+            // 安全アラート（交通量の多い大通りに近づいた想定
