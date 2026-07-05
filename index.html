@@ -173,4 +173,62 @@
             // ※端末の向き（DeviceOrientation）を取るとより正確になります
             document.getElementById('arrow').style.transform = `rotate(${bearing}deg)`;
 
-            // 安全アラート（交通量の多い大通りに近づいた想定
+            // 安全アラート（交通量の多い大通りに近づいた想定のデモ挙動）
+            if (distance > 50 && distance < 70) {
+                document.getElementById('status-message').innerText = "⚠️ 前方に少し広い道路があります。横断歩道を渡りましょう。";
+                document.getElementById('status-message').style.color = "#e6a15c";
+            } else {
+                document.getElementById('status-message').innerText = "周りの安全（車や段差）に気をつけて歩こうね";
+                document.getElementById('status-message').style.color = "#888";
+            }
+
+            // 3. 到着判定（15メートル以内に近づいたらゴール！）
+            if (distance <= 15) {
+                document.getElementById('destination-info').innerText = `ここは先輩ママが見つけた「${targetLocation.name}」だよ`;
+                document.getElementById('arrival-modal').style.display = 'flex';
+                if (watchId) navigator.geolocation.clearWatch(watchId);
+            }
+        }
+
+        // 2点間の距離を計算する関数（メートル）
+        function calculateDistance(lat1, lng1, lat2, lng2) {
+            const R = 6371e3; // 地球の半径
+            const φ1 = lat1 * Math.PI / 180;
+            const φ2 = lat2 * Math.PI / 180;
+            const Δφ = (lat2 - lat1) * Math.PI / 180;
+            const Δλ = (lng2 - lng1) * Math.PI / 180;
+
+            const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ/2) * Math.sin(Δλ/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+            return R * c;
+        }
+
+        // 2点間の目的地への方位を計算する関数
+        function calculateBearing(lat1, lng1, lat2, lng2) {
+            const φ1 = lat1 * Math.PI / 180;
+            const φ2 = lat2 * Math.PI / 180;
+            const Δλ = (lng2 - lng1) * Math.PI / 180;
+
+            const y = Math.sin(Δλ) * Math.cos(φ2);
+            const x = Math.cos(φ1) * Math.sin(φ2) -
+                      Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+            let brng = Math.atan2(y, x) * 180 / Math.PI;
+            return (brng + 360) % 360;
+        }
+
+        function imageCaptured() {
+            alert("ナイスフォト！あなたの足跡が、次にここを歩くお母さんの目的地になりました。");
+            document.getElementById('arrival-modal').style.display = 'none';
+            document.getElementById('distance').innerText = "次の冒険へ！";
+        }
+
+        function handleError(error) {
+            console.error(error);
+            alert("位置情報の取得に失敗しました。設定を確認してください。");
+        }
+    </script>
+</body>
+</html>
